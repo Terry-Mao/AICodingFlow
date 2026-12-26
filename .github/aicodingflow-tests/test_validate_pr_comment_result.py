@@ -159,6 +159,38 @@ class ValidatePrCommentResultTest(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "duplicated"):
                 validator.validate_resolved_comments(duplicate, ids)
 
+    def test_resolved_comment_summary_sentence_limit(self) -> None:
+        cases = {
+            "已修复。已补测试。已更新文档。": True,
+            "已修复。已补测试。已更新文档。已运行检查。": False,
+            "已修复。已补测试。已更新文档。已运行检查": False,
+            "修好了！要合并吗？可以。请再看一次！": False,
+            "已修复？！已补测试。": True,
+            "已更新 `app.py`。Bumped to v1.2.3. 完成。": True,
+            "Handled empty input, e.g. `[]` and i.e. no rows, vs. `None`, etc. in the parser. Added tests.": True,
+            "One. Two. Three etc.": True,
+            "One. Two, etc. Three. Four.": False,
+            "One. Two. Three.": True,
+            "One. Two! Three? Four.": False,
+            "One. Two. Three. Four": False,
+            "Updated the parser": True,
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            ids = self.write_json(root, "review_comment_ids.json", {"review_comments": [{"comment_id": 123}]})
+            for summary, accepted in cases.items():
+                with self.subTest(summary=summary):
+                    resolved = self.write_json(
+                        root,
+                        "resolved_review_comments.json",
+                        {"resolved_review_comments": [{"comment_id": 123, "summary": summary}]},
+                    )
+                    if accepted:
+                        validator.validate_resolved_comments(resolved, ids)
+                    else:
+                        with self.assertRaisesRegex(SystemExit, "must be 1-3 sentences"):
+                            validator.validate_resolved_comments(resolved, ids)
+
     def test_main_uses_current_worktree_candidate_paths(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
