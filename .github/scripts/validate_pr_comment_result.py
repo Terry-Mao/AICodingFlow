@@ -23,7 +23,12 @@ from validate_pr_body import validate_body  # noqa: E402
 
 
 REQUIRED_METADATA_FIELDS = {*BASE_METADATA_FIELDS, "intended_files"}
-SENTENCE_END_RE = re.compile(r"[.!?](?:\s+|$)")
+# Chinese sentences usually have no space between them. ASCII marks need one,
+# or the end of the text, so that file names and versions stay whole.
+SENTENCE_END_RE = re.compile(r"[。！？]+|[.!?]+(?:\s+|$)")
+# Abbreviations with text after them. "etc." can also end a sentence, so it
+# counts as an abbreviation only before a lowercase letter or Chinese text.
+ABBREVIATION_RE = re.compile(r"\b(?:(?i:e\.g|i\.e|cf|vs)\.(?=\s+\S)|etc\.(?=\s+[a-z\u4e00-\u9fff]))")
 
 
 def load_json(path: Path, *, required: bool = True) -> dict[str, Any]:
@@ -61,6 +66,11 @@ def valid_review_comment_ids(index: dict[str, Any]) -> set[int]:
     return ids
 
 
+def count_sentences(text: str) -> int:
+    parts = SENTENCE_END_RE.split(ABBREVIATION_RE.sub("", text))
+    return sum(1 for part in parts if re.search(r"\w", part))
+
+
 def validate_resolved_comments(resolved_path: Path, review_comment_ids_path: Path) -> None:
     if not resolved_path.exists():
         return
@@ -85,8 +95,7 @@ def validate_resolved_comments(resolved_path: Path, review_comment_ids_path: Pat
         summary = entry.get("summary")
         if not isinstance(summary, str) or not summary.strip():
             raise SystemExit(f"resolved_review_comments[{index}].summary must be a non-empty string")
-        sentence_count = len(SENTENCE_END_RE.findall(summary.strip())) or 1
-        if sentence_count > 3:
+        if count_sentences(summary) > 3:
             raise SystemExit(f"resolved_review_comments[{index}].summary must be 1-3 sentences")
 
 
