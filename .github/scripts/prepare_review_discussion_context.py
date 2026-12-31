@@ -34,6 +34,17 @@ DISMISSAL_PATTERNS = tuple(
         r"不需要改|不用改|无需修改|无需改|不用修改|不必修改|不是问题|按现状|保持现状|预期行为",
     )
 )
+# 句号仅在后接空白或结尾时断句，避免拆开 app.py；问号后接 URL 字符时同理。
+SENTENCE_PATTERN = re.compile(r".+?(?:[。！？；;\n]|[!?]+(?![A-Za-z0-9=&/_%-])|\.(?=\s|$)|$)", re.DOTALL)
+QUESTION_PATTERN = re.compile(r"(?:[?？]|吗[。.!！；;]?)\W*$")
+# 紧邻 dismiss 短语之前的否定或疑问；仅允许少量修饰词，避免误伤 "not a bug, by design"。
+NEGATED_PREFIX_PATTERN = re.compile(
+    r"(?:\b(?:not|never|no longer|cannot|\w+n['’]t)\s+"
+    r"(?:(?:a|an|the|our|be|really|actually|exactly|necessarily|quite|entirely|considered)\s+)*"
+    r"|\bnot sure\b[^,，]*"
+    r"|(?:不是|并非|不属于|不算|不符合|是否|不能|不应|不应该|不该|不要|不可以|别)\s*(?:真的|我们的|一个)?\s*)$",
+    re.IGNORECASE,
+)
 
 
 def is_review_bot(comment: dict[str, Any], bot_login: str) -> bool:
@@ -46,8 +57,24 @@ def is_authorized_reply(comment: dict[str, Any]) -> bool:
     return association(comment).upper() in AUTHORIZED_ASSOCIATIONS
 
 
+def is_negated_dismissal(sentence: str, match: re.Match[str]) -> bool:
+    prefix = sentence[: match.start()]
+    # “是不是问题”是疑问，但会匹配到其中的“不是问题”。
+    if match.group() == "不是问题" and prefix.endswith("是"):
+        return True
+    return bool(NEGATED_PREFIX_PATTERN.search(prefix))
+
+
 def is_dismissal_reply(body: str) -> bool:
-    return any(pattern.search(body or "") for pattern in DISMISSAL_PATTERNS)
+    for sentence_match in SENTENCE_PATTERN.finditer(body or ""):
+        sentence = sentence_match.group()
+        if QUESTION_PATTERN.search(sentence):
+            continue
+        for pattern in DISMISSAL_PATTERNS:
+            for match in pattern.finditer(sentence):
+                if not is_negated_dismissal(sentence, match):
+                    return True
+    return False
 
 
 def discussion_item(

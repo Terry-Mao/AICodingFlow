@@ -185,6 +185,51 @@ class PrepareReviewDiscussionContextTest(unittest.TestCase):
                 self.assertEqual(context["suppressed_review_comments"], [])
                 self.assertEqual(context["unresolved_review_comments"][0]["comment_id"], 11)
 
+    def test_negated_or_questioned_dismissal_phrases_are_not_dismissals(self) -> None:
+        for reply_body in (
+            "This is not by design; please fix the fallback.",
+            "This isn't by design.",
+            "This is not expected behavior.",
+            "This is not the intended behavior.",
+            "This no longer works as intended.",
+            "Please don't leave as is.",
+            "Not sure if this is by design.",
+            "Is this by design?",
+            "Is this by design in app.py?",
+            "Is there no need to handle this?",
+            "是不是问题？",
+            "是不是问题",
+            "这不是预期行为，请修复。",
+            "这并非预期行为。",
+            "不符合预期行为",
+            "是否预期行为",
+            "这是预期行为吗",
+            "不能保持现状",
+        ):
+            with self.subTest(reply_body=reply_body):
+                self.assertFalse(prepare.is_dismissal_reply(reply_body))
+
+    def test_affirmative_dismissal_phrases_are_still_dismissals(self) -> None:
+        for reply_body in (
+            "By design.",
+            "This is by design, see app.py.",
+            "This is not a bug, by design.",
+            "Not a bug but expected behavior.",
+            "no need to fix this",
+            "Not needed.",
+            "won't fix",
+            "Leave as is",
+            "This is intentional.",
+            "Why change it? This is by design.",
+            "By design: https://example.com/?a=1",
+            "这不是问题。",
+            "不用改，这是预期行为。",
+            "为什么要改？保持现状。",
+            "不是缺陷，是预期行为",
+        ):
+            with self.subTest(reply_body=reply_body):
+                self.assertTrue(prepare.is_dismissal_reply(reply_body))
+
     def test_other_bot_comments_are_not_treated_as_review_bot_feedback(self) -> None:
         context = prepare.build_review_discussion_context(
             [
